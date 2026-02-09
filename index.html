@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tienda Figuras 3D</title>
+<!-- CryptoJS para hashing -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+<style>
+/* ====== Estilos generales ====== */
+body { font-family: Arial, sans-serif; margin:0; background:#111; color:#fff; }
+header { background:#222; padding:1rem; text-align:center; box-shadow:0 0 20px #0ff; }
+nav { background:#333; padding:0.5rem; display:flex; justify-content:center; gap:1rem; flex-wrap: wrap; }
+nav button { padding:0.5rem 1rem; cursor:pointer; background:#0ff; border:none; border-radius:5px; color:#000; font-weight:bold; }
+section#products { padding:1rem; display:flex; flex-wrap: wrap; justify-content:center; gap:1rem; }
+.product { border:1px solid #0ff; padding:1rem; width:200px; text-align:center; position:relative; box-shadow:0 0 10px #0ff; transition:0.3s; }
+.product img { width:100%; height:150px; object-fit:cover; animation:lightGlow 3s infinite alternate; border-radius:5px;}
+@keyframes lightGlow { 0% {box-shadow:0 0 5px #0ff;} 100% {box-shadow:0 0 20px #0ff;} }
+button { cursor:pointer; padding:0.3rem 0.5rem; margin-top:0.5rem; background:#0ff; border:none; border-radius:5px; font-weight:bold; }
+#cart-logo { position:fixed; top:1rem; right:1rem; width:50px; height:50px; background:#0ff; border-radius:50%; text-align:center; line-height:50px; font-weight:bold; color:#000; cursor:pointer; }
+#cart-panel { display:none; position:fixed; top:70px; right:10px; background:#222; padding:1rem; border:2px solid #0ff; width:250px; max-height:400px; overflow-y:auto; z-index:100; }
+.admin-panel { display:none; background:#333; padding:1rem; border:2px solid #0ff; margin-top:1rem; max-height:90vh; overflow-y:auto; }
+#login-section, #register-section { display:flex; justify-content:center; gap:1rem; margin-top:1rem; flex-wrap:wrap; }
+input, textarea { padding:0.3rem; border-radius:5px; border:none; margin:0.2rem 0; width:90%; }
+.alert { color:red; font-weight:bold; margin-top:1rem; }
+.modal { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#222; border:2px solid #0ff; padding:1rem; display:none; z-index:200; }
+.modal h3 { margin-top:0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Figuras 3D</h1>
+  <p>Pedidos solo para hacer pedidos. Pago con efectivo o transferencia.</p>
+  <p>Aviso de privacidad: No se almacenan datos financieros.</p>
+</header>
+
+<nav>
+  <button onclick="showProducts('Acción')">Acción</button>
+  <button onclick="showProducts('Anime')">Anime</button>
+  <button onclick="showProducts('Películas')">Películas</button>
+  <button onclick="showProducts('Videojuegos')">Videojuegos</button>
+  <button onclick="adminLogin()">Admin</button>
+  <button onclick="openHelp()">Ayuda</button>
+</nav>
+
+<!-- Registro -->
+<div id="register-section">
+  <div>
+    <h3>Registro</h3>
+    <input type="text" id="reg-name" placeholder="Nombre" />
+    <input type="password" id="reg-pass" placeholder="Contraseña" />
+    <input type="checkbox" id="show-pass-reg"/> Mostrar contraseña
+    <button onclick="registerUser()">Registrarse</button>
+  </div>
+</div>
+
+<!-- Login -->
+<div id="login-section">
+  <div>
+    <h3>Login</h3>
+    <input type="text" id="log-name" placeholder="Nombre" />
+    <input type="password" id="log-pass" placeholder="Contraseña" />
+    <input type="checkbox" id="show-pass-log"/> Mostrar contraseña
+    <button onclick="loginUser()">Entrar</button>
+  </div>
+</div>
+
+<section id="products"></section>
+
+<div id="cart-logo">🛒<span id="cart-count">0</span></div>
+<div id="cart-panel"></div>
+
+<div class="admin-panel" id="admin-panel">
+  <h2>Panel Admin</h2>
+  <button onclick="logoutAdmin()">Salir de Admin</button>
+  <h3>Usuarios registrados</h3>
+  <ul id="user-list"></ul>
+  <h3>Stock de productos</h3>
+  <div id="stock-list"></div>
+  <h3>Pedidos realizados</h3>
+  <div id="order-list"></div>
+  <h3>Informe semanal</h3>
+  <div id="weekly-report"></div>
+  <h3>Dudas enviadas</h3>
+  <div id="help-list"></div>
+</div>
+
+<!-- Ayuda -->
+<div class="modal" id="help-panel">
+  <h3>Enviar ayuda / consulta</h3>
+  <textarea id="help-text" placeholder="Escribe tu duda aquí..."></textarea><br>
+  <button onclick="sendHelp()">Enviar</button>
+  <button onclick="closeHelp()">Cerrar</button>
+</div>
+
+<script>
+// ======== DATOS INICIALES ========
+let products = [
+  {id:1, category:'Acción', name:'Figura Acción 1', price:300, stock:5, img:'https://via.placeholder.com/200x150?text=Acción+1'},
+  {id:2, category:'Acción', name:'Figura Acción 2', price:320, stock:4, img:'https://via.placeholder.com/200x150?text=Acción+2'},
+  {id:3, category:'Acción', name:'Figura Acción 3', price:350, stock:6, img:'https://via.placeholder.com/200x150?text=Acción+3'},
+  {id:4, category:'Acción', name:'Figura Acción 4', price:400, stock:3, img:'https://via.placeholder.com/200x150?text=Acción+4'},
+  {id:5, category:'Anime', name:'Figura Anime 1', price:250, stock:5, img:'https://via.placeholder.com/200x150?text=Anime+1'},
+  {id:6, category:'Anime', name:'Figura Anime 2', price:270, stock:6, img:'https://via.placeholder.com/200x150?text=Anime+2'},
+  {id:7, category:'Anime', name:'Figura Anime 3', price:300, stock:4, img:'https://via.placeholder.com/200x150?text=Anime+3'},
+  {id:8, category:'Anime', name:'Figura Anime 4', price:320, stock:5, img:'https://via.placeholder.com/200x150?text=Anime+4'},
+  {id:9, category:'Películas', name:'Figura Película 1', price:400, stock:3, img:'https://via.placeholder.com/200x150?text=Película+1'},
+  {id:10, category:'Películas', name:'Figura Película 2', price:420, stock:4, img:'https://via.placeholder.com/200x150?text=Película+2'},
+  {id:11, category:'Películas', name:'Figura Película 3', price:450, stock:5, img:'https://via.placeholder.com/200x150?text=Película+3'},
+  {id:12, category:'Películas', name:'Figura Película 4', price:470, stock:3, img:'https://via.placeholder.com/200x150?text=Película+4'},
+  {id:13, category:'Videojuegos', name:'Figura Videojuego 1', price:350, stock:4, img:'https://via.placeholder.com/200x150?text=Videojuego+1'},
+  {id:14, category:'Videojuegos', name:'Figura Videojuego 2', price:370, stock:3, img:'https://via.placeholder.com/200x150?text=Videojuego+2'},
+  {id:15, category:'Videojuegos', name:'Figura Videojuego 3', price:390, stock:5, img:'https://via.placeholder.com/200x150?text=Videojuego+3'},
+];
+
+let users = JSON.parse(localStorage.getItem('users')) || [];
+let orders = JSON.parse(localStorage.getItem('orders')) || [];
+let helpRequests = JSON.parse(localStorage.getItem('helpRequests')) || [];
+let cart = [];
+let currentUser = null;
+let adminLogged = false;
+
+// ======== FUNCIONES REGISTRO / LOGIN ========
+document.getElementById('show-pass-reg').addEventListener('change', e=>{
+  document.getElementById('reg-pass').type = e.target.checked ? 'text' : 'password';
+});
+document.getElementById('show-pass-log').addEventListener('change', e=>{
+  document.getElementById('log-pass').type = e.target.checked ? 'text' : 'password';
+});
+
+function registerUser(){
+  const name = document.getElementById('reg-name').value.trim();
+  const pass = document.getElementById('reg-pass').value.trim();
+  if(name.length<3){ alert('Nombre mínimo 3 caracteres'); return; }
+  if(pass.length<6){ alert('Contraseña mínimo 6 caracteres'); return; }
+  if(users.find(u=>u.name===name)){ alert('Usuario ya registrado'); return; }
+  const hash = CryptoJS.SHA256(pass).toString();
+  const newUser = {name, pass:hash, date:new Date().toLocaleString(), cart:[], orders:[]};
+  users.push(newUser);
+  localStorage.setItem('users',JSON.stringify(users));
+  alert('Usuario registrado, ahora inicia sesión');
+}
+
+function loginUser(){
+  const name = document.getElementById('log-name').value.trim();
+  const pass = document.getElementById('log-pass').value.trim();
+  const hash = CryptoJS.SHA256(pass).toString();
+  const user = users.find(u=>u.name===name && u.pass===hash);
+  if(user){
+    currentUser=user;
+    cart=currentUser.cart || [];
+    document.getElementById('login-section').style.display='none';
+    document.getElementById('register-section').style.display='none';
+    renderCart();
+    alert('Bienvenido '+name);
+  }else alert('Usuario o contraseña incorrectos');
+}
+
+// ======== PRODUCTOS ========
+function showProducts(category){
+  const section = document.getElementById('products');
+  section.innerHTML='';
+  products.filter(p=>p.category===category).forEach(p=>{
+    const div = document.createElement('div'); div.className='product';
+    div.innerHTML=`<img src="${p.img}" alt="${p.name}">
+    <h4>${p.name}</h4>
+    <p>$${p.price}</p>
+    <p>Stock: ${p.stock}</p>
+    <button ${p.stock===0?'disabled':''} onclick="addToCart(${p.id})">${p.stock===0?'Agotado':'Agregar'}</button>`;
+    section.appendChild(div);
+  });
+}
+
+// ======== CARRITO ========
+document.getElementById('cart-logo').onclick = ()=>{
+  const panel = document.getElementById('cart-panel');
+  panel.style.display = panel.style.display==='none'?'block':'none';
+  renderCart();
+};
+
+function updateCartCount(){
+  document.getElementById('cart-count').textContent = cart.reduce((sum,i)=>sum+i.qty,0);
+}
+
+function addToCart(id){
+  if(!currentUser){ alert('Debes iniciar sesión'); return; }
+  const prod = products.find(p=>p.id===id);
+  if(prod.stock>0){
+    let item = cart.find(c=>c.id===id);
+    if(item) item.qty++; else cart.push({id, qty:1});
+    prod.stock--;
+    currentUser.cart=cart;
+    localStorage.setItem('users',JSON.stringify(users));
+    showProducts(prod.category);
+    renderCart();
+  }
+}
+
+function renderCart(){
+  const panel=document.getElementById('cart-panel');
+  panel.innerHTML='';
+  if(cart.length===0){ panel.innerHTML='<p>Carrito vacío</p>'; updateCartCount(); return; }
+  cart.forEach(item=>{
+    const pData = products.find(p=>p.id===item.id);
+    const pEl = document.createElement('p');
+    pEl.textContent = `${pData.name} x${item.qty}`;
+    const btn = document.createElement('button'); btn.textContent='❌';
+    btn.onclick = ()=>removeFromCart(item.id);
+    pEl.appendChild(btn);
+    panel.appendChild(pEl);
+  });
+  const total = cart.reduce((sum,i)=>sum + products.find(p=>p.id===i.id).price*i.qty,0);
+  panel.innerHTML += `<hr><p>Total: $${total}</p><button onclick="checkout()">Enviar Pedido</button>`;
+  updateCartCount();
+}
+
+function removeFromCart(id){
+  const index = cart.findIndex(c=>c.id===id);
+  if(index>-1){
+    products.find(p=>p.id===id).stock += cart[index].qty;
+    cart.splice(index,1);
+    currentUser.cart=cart;
+    localStorage.setItem('users',JSON.stringify(users));
+    renderCart();
+  }
+}
+
+function checkout(){
+  if(cart.length===0){ alert('Carrito vacío'); return; }
+  const nombre = prompt('Nombre completo para entrega:', currentUser.name); if(!nombre) return;
+  const address = prompt('Dirección completa:'); if(!address) return;
+  const reference = prompt('Referencia (opcional):');
+  const total = cart.reduce((sum,i)=>sum + products.find(p=>p.id===i.id).price*i.qty,0);
+  const order = {user:currentUser.name, nombre, address, reference, products:[...cart], total, date:new Date().toLocaleString()};
+  orders.push(order);
+  localStorage.setItem('orders',JSON.stringify(orders));
+  currentUser.orders.push(order);
+  currentUser.cart=[]; cart=[];
+  localStorage.setItem('users',JSON.stringify(users));
+  alert('Pedido listo para enviar a WhatsApp');
+  const waMsg = `Pedido de ${nombre}%0ATotal: $${total}%0AProductos:%0A${order.products.map(op=>products.find(p=>p.id===op.id).name+' x'+op.qty).join('%0A')}`;
+  window.open(`https://wa.me/XXXXXXXXXXX?text=${waMsg}`); // reemplaza XXXXXXXXXXX por tu número
+  renderCart();
+}
+
+// ======== ADMIN ========
+function adminLogin(){
+  const code = prompt('Ingrese contraseña de Admin:');
+  if(code==='2209@GLA'){
+    adminLogged=true;
+    document.getElementById('admin-panel').style.display='block';
+    renderAdmin();
+  } else alert('Contraseña incorrecta');
+}
+
+function logoutAdmin(){
+  adminLogged=false;
+  document.getElementById('admin-panel').style.display='none';
+}
+
+function renderAdmin(){
+  // Usuarios
+  const ul=document.getElementById('user-list'); ul.innerHTML='';
+  users.forEach((u,i)=>{
+    const li = document.createElement('li');
+    li.textContent = `${u.name} - Se unió: ${u.date || 'N/A'}`;
+    const btn = document.createElement('button'); btn.textContent='Eliminar';
+    btn.onclick = ()=>{ users.splice(i,1); localStorage.setItem('users',JSON.stringify(users)); renderAdmin(); };
+    li.appendChild(btn); ul.appendChild(li);
+  });
+  // Stock
+  const stockDiv=document.getElementById('stock-list'); stockDiv.innerHTML='';
+  products.forEach(p=>{
+    const div=document.createElement('div');
+    div.innerHTML=`${p.name} - Stock: <input type="number" id="stock-${p.id}" value="${p.stock}" min="0">
+    <button onclick="updateStock(${p.id})">Actualizar</button>`;
+    stockDiv.appendChild(div);
+  });
+  // Pedidos
+  const orderDiv=document.getElementById('order-list'); orderDiv.innerHTML='';
+  orders.forEach(o=>{
+    const d=document.createElement('div');
+    d.innerHTML=`<strong>${o.user}</strong> - Total: $${o.total} <br> Fecha: ${o.date}`;
+    orderDiv.appendChild(d);
+  });
+  renderWeeklyReport();
+  renderHelpRequests();
+}
+
+function updateStock(id){
+  const val=parseInt(document.getElementById(`stock-${id}`).value);
+  products.find(p=>p.id===id).stock=val;
+  renderAdmin();
+}
+
+// Informe semanal
+function renderWeeklyReport(){
+  const div=document.getElementById('weekly-report'); div.innerHTML='';
+  const catSales={}; products.forEach(p=>catSales[p.category]=0);
+  const weekAgo=new Date(); weekAgo.setDate(weekAgo.getDate()-7);
+  orders.forEach(o=>{
+    const oDate=new Date(o.date);
+    if(oDate>=weekAgo){
+      o.products.forEach(op=>{ const p=products.find(p=>p.id===op.id); if(p) catSales[p.category]+=op.qty; });
+    }
+  });
+  let html='<table border="1" style="color:#fff; border-color:#0ff;"><tr><th>Categoría</th><th>Unidades vendidas</th></tr>';
+  for(const cat in catSales){ html+=`<tr><td>${cat}</td><td>${catSales[cat]}</td></tr>`; }
+  html+='</table>'; div.innerHTML=html;
+}
+
+// ======== AYUDA ========
+function openHelp(){ document.getElementById('help-panel').style.display='block'; }
+function closeHelp(){ document.getElementById('help-panel').style.display='none'; }
+function sendHelp(){
+  const text = document.getElementById('help-text').value.trim();
+  if(!text){ alert('Escribe tu duda'); return; }
+  helpRequests.push({user:currentUser?currentUser.name:'Invitado', text, date:new Date().toLocaleString()});
+  localStorage.setItem('helpRequests',JSON.stringify(helpRequests));
+  alert('Duda enviada al administrador');
+  document.getElementById('help-text').value='';
+  closeHelp();
+}
+
+function renderHelpRequests(){
+  const div=document.getElementById('help-list'); div.innerHTML='';
+  helpRequests.forEach(h=>{
+    const d=document.createElement('div');
+    d.innerHTML=`<strong>${h.user}</strong> (${h.date}): ${h.text}`;
+    div.appendChild(d);
+  });
+}
+
+// ======== INIT ========
+showProducts('Acción');
+</script>
+</body>
+</html>
+
+
